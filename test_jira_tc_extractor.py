@@ -31,7 +31,7 @@ class ExtractionTests(unittest.TestCase):
             with patch.object(extractor, "fetch_description", return_value=description), \
                     patch.object(extractor, "datetime") as clock:
                 clock.now.return_value = datetime(2026, 12, 16, 10, 15, 30, 123987, tzinfo=timezone.utc)
-                documents = extractor.extract_issue("test-123", "credentials.json", output)
+                documents = extractor.extract_issue("test-123", output, "credentials.json")
             self.assertEqual(documents, [
                 {"doc_no": "34409523", "rev": "009", "sheet": "01"},
                 {"doc_no": "34214674", "rev": "007", "sheet": "01"},
@@ -82,6 +82,27 @@ class ExtractionTests(unittest.TestCase):
             with self.assertRaisesRegex(extractor.ExtractorError, "HTTPS"):
                 extractor.fetch_description("TEST-123", credentials)
 
+    def test_extract_issue_reads_default_private_json(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            credentials = root / "private.jira.json"
+            with patch.object(extractor, "DEFAULT_CREDENTIALS", credentials), \
+                    patch.object(extractor, "build_opener") as opener:
+                with self.assertRaisesRegex(extractor.ExtractorError, "Cannot read Jira credentials"):
+                    extractor.extract_issue("TEST-123", root / "output")
+                opener.assert_not_called()
+                credentials.write_text(json.dumps({
+                    "jira_url": "https://example.invalid", "email": "user", "api_key": "token",
+                }), encoding="utf-8")
+                opener.return_value.open.return_value = io.BytesIO(
+                    b'{"fields":{"description":"NOTE-ABC-123-01-2"}}'
+                )
+                self.assertEqual(extractor.extract_issue("TEST-123", root / "output"), [
+                    {"doc_no": "123", "rev": "002", "sheet": "01"},
+                ])
+                request = opener.return_value.open.call_args.args[0]
+                self.assertEqual(request.get_header("Authorization"), "Basic dXNlcjp0b2tlbg==")
+
     def test_http_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:
             credentials = Path(directory) / "credentials.json"
@@ -96,7 +117,7 @@ class ExtractionTests(unittest.TestCase):
     def test_invalid_key_does_not_contact_jira(self):
         with patch.object(extractor, "fetch_description") as fetch:
             with self.assertRaisesRegex(extractor.ExtractorError, "Jira key"):
-                extractor.extract_issue("../bad", "credentials.json", ".")
+                extractor.extract_issue("../bad", ".", "credentials.json")
             fetch.assert_not_called()
 
 

@@ -4,10 +4,12 @@ Extract document data from a Jira Cloud issue description. Python 3 is required;
 the extractor uses only the standard library.
 
 ```powershell
-python .\jira_tc_extractor.py PROJECT-123 --credentials "C:\secure\private.jira.json" --output "C:\output\PROJECT-123"
+python .\jira_tc_extractor.py PROJECT-123 --output "C:\output\PROJECT-123"
 ```
 
-The credentials JSON file contains `jira_url`, `email`, and `api_key`.
+Copy `jira-credentials.example.json` to `private.jira.json` beside the
+extractor and fill in the `jira_url`, `email`, and `api_key` fields. The
+extractor uses that file by default; `--credentials` selects a different file.
 Keep this file private: it contains a plaintext token. The URL must be an
 HTTPS Jira Cloud site URL without a path. The extractor reads the issue
 description without following redirects.
@@ -34,7 +36,8 @@ case. Unlabeled WPRR documents are included in `document.json` but omitted
 from metadata. Missing categories are allowed. Repeated occurrences of the
 same name and purpose produce one metadata entry.
 
-To use the Python API, call `extract_issue(key, credentials_file, output)`.
+To use the Python API, call `extract_issue(key, output)`. An optional
+`credentials_file` argument overrides the default private JSON path.
 It writes both JSON files and returns the downloader document list. Failures
 are raised as `ExtractorError`.
 

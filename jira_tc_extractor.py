@@ -10,6 +10,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
+DEFAULT_CREDENTIALS = Path(__file__).resolve().parent / "private.jira.json"
 FILENAME = re.compile(
     r"(?<![A-Za-z0-9_])NOTE[-_](?P<type>[A-Za-z]{3,4})[-_]"
     r"(?P<number>[0-9]+)[-_](?P<sheet>[0-9]+)[-_](?P<revision>[0-9]+)(?![A-Za-z0-9])",
@@ -104,7 +105,9 @@ def create_metadata(key, matches):
     return {"review_id": re.sub(r"[^A-Za-z0-9]", "", key) + timestamp, "documents": documents}
 
 
-def fetch_description(key, credentials_file):
+def fetch_description(key, credentials_file=None):
+    if credentials_file is None:
+        credentials_file = DEFAULT_CREDENTIALS
     try:
         credentials = json.loads(Path(credentials_file).read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
@@ -141,7 +144,7 @@ def fetch_description(key, credentials_file):
     return issue["fields"].get("description")
 
 
-def extract_issue(key, credentials_file, output):
+def extract_issue(key, output, credentials_file=None):
     key = key.upper()
     if not re.fullmatch(r"[A-Z][A-Z0-9_]*-[0-9]+", key):
         raise ExtractorError("The Jira key must have the form PROJECT-123.")
@@ -161,10 +164,10 @@ def extract_issue(key, credentials_file, output):
 def main():
     parser = argparse.ArgumentParser(description="Extract Teamcenter document data from a Jira issue.")
     parser.add_argument("key", help="Jira issue key, for example PROJECT-123")
-    parser.add_argument("--credentials", type=Path, required=True, help="Jira credentials JSON file")
+    parser.add_argument("--credentials", type=Path, help="Jira credentials JSON file (default: private.jira.json beside the extractor)")
     parser.add_argument("--output", type=Path, required=True, help="Directory for generated JSON files")
     args = parser.parse_args()
-    documents = extract_issue(args.key, args.credentials, args.output)
+    documents = extract_issue(args.key, args.output, args.credentials)
     print(f"Found {len(documents)} unique document(s).")
     return 0
 
