@@ -103,6 +103,29 @@ class ExtractionTests(unittest.TestCase):
                 request = opener.return_value.open.call_args.args[0]
                 self.assertEqual(request.get_header("Authorization"), "Basic dXNlcjp0b2tlbg==")
 
+    def test_cli_accepts_credentials_before_or_after_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            credentials = root / "credentials.json"
+            credentials.write_text(json.dumps({
+                "jira_url": "https://example.invalid", "email": "user", "api_key": "token",
+            }), encoding="utf-8")
+            output = root / "output"
+            for arguments in (
+                [str(credentials), "--output", str(output)],
+                ["--output", str(output), str(credentials)],
+            ):
+                with self.subTest(arguments=arguments), \
+                        patch.object(extractor.sys, "argv", ["jira_tc_extractor.py", "TEST-123", *arguments]), \
+                        patch.object(extractor, "build_opener") as opener:
+                    opener.return_value.open.return_value = io.BytesIO(
+                        b'{"fields":{"description":"NOTE-ABC-123-01-2"}}'
+                    )
+                    self.assertEqual(extractor.main(), 0)
+                    self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8")), [
+                        {"doc_no": "123", "rev": "002", "sheet": "01"},
+                    ])
+
     def test_http_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:
             credentials = Path(directory) / "credentials.json"

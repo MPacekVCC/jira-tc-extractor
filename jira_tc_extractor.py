@@ -164,9 +164,10 @@ def extract_issue(key, output, credentials_file=None):
 def main():
     parser = argparse.ArgumentParser(description="Extract Teamcenter document data from a Jira issue.")
     parser.add_argument("key", help="Jira issue key, for example PROJECT-123")
-    parser.add_argument("--credentials", type=Path, help="Jira credentials JSON file (default: private.jira.json beside the extractor)")
+    parser.add_argument("credentials", nargs="?", type=Path,
+                        help="Jira credentials JSON file (default: private.jira.json beside the extractor)")
     parser.add_argument("--output", type=Path, required=True, help="Directory for generated JSON files")
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     documents = extract_issue(args.key, args.output, args.credentials)
     print(f"Found {len(documents)} unique document(s).")
     return 0

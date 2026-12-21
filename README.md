@@ -7,9 +7,15 @@ the extractor uses only the standard library.
 python .\jira_tc_extractor.py PROJECT-123 --output "C:\output\PROJECT-123"
 ```
 
-Copy `jira-credentials.example.json` to `private.jira.json` beside the
+Copy `credentials.example.json` to `private.jira.json` beside the
 extractor and fill in the `jira_url`, `email`, and `api_key` fields. The
-extractor uses that file by default; `--credentials` selects a different file.
+extractor uses that file by default. To use a different file for one run,
+provide its path as an optional positional argument, before or after `--output`:
+
+```powershell
+python .\jira_tc_extractor.py PROJECT-123 "C:\secure\credentials.json" --output "C:\output\PROJECT-123"
+```
+
 Keep this file private: it contains a plaintext token. The URL must be an
 HTTPS Jira Cloud site URL without a path. The extractor reads the issue
 description without following redirects.
