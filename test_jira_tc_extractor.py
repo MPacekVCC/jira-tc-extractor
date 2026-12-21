@@ -3,7 +3,6 @@ import json
 import os
 import tempfile
 import unittest
-from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -12,7 +11,7 @@ import jira_tc_extractor as extractor
 
 
 class ExtractionTests(unittest.TestCase):
-    def test_description_and_generated_json_preserve_documents_and_purposes(self):
+    def test_description_and_generated_json_preserve_documents(self):
         description = {"type": "doc", "content": [
             {"type": "paragraph", "content": [
                 {"type": "text", "text": "NOTE-TESC-3440"},
@@ -29,28 +28,19 @@ class ExtractionTests(unittest.TestCase):
         ]}
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "ticket"
-            with patch.object(extractor, "fetch_description", return_value=description), \
-                    patch.object(extractor, "datetime") as clock:
-                clock.now.return_value = datetime(2026, 12, 16, 10, 15, 30, 123987, tzinfo=timezone.utc)
+            with patch.object(extractor, "fetch_description", return_value=description):
                 documents = extractor.extract_issue("test-123", output, "credentials.json")
-            self.assertEqual(documents, [
-                {"doc_no": "34409523", "rev": "009", "sheet": "01"},
-                {"doc_no": "34214674", "rev": "007", "sheet": "01"},
-                {"doc_no": "34214677", "rev": "001", "sheet": "01"},
-            ])
+                self.assertEqual(documents, [
+                    {"doc_no": "34409523", "rev": "009", "sheet": "01"},
+                    {"doc_no": "34214674", "rev": "007", "sheet": "01"},
+                    {"doc_no": "34214677", "rev": "001", "sheet": "01"},
+                ])
+                metadata_file = output / "metadata.json"
+                self.assertFalse(metadata_file.exists())
+                metadata_file.write_text("existing", encoding="utf-8")
+                extractor.extract_issue("test-123", output, "credentials.json")
+                self.assertEqual(metadata_file.read_text(encoding="utf-8"), "existing")
             self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8")), documents)
-            metadata = json.loads((output / "metadata.json").read_text(encoding="utf-8"))
-            self.assertEqual(metadata["review_id"], "TEST12320261216101530123")
-            self.assertEqual(metadata["documents"], [
-                {"doc_no": "34409523", "rev": "009", "purpose": "Target",
-                 "full_document_name": "NOTE-TESC-34409523-01-9"},
-                {"doc_no": "34214674", "rev": "007", "purpose": "VR",
-                 "full_document_name": "NOTE_WPRR_34214674_01_7"},
-                {"doc_no": "34214674", "rev": "007", "purpose": "CR",
-                 "full_document_name": "NOTE_WPRR_34214674_01_7"},
-                {"doc_no": "34409523", "rev": "009", "purpose": "Target",
-                 "full_document_name": "NOTE-TESC-34409523-01-009"},
-            ])
 
     def test_distinct_sheets_and_invalid_descriptions(self):
         matches = extractor.document_matches("NOTE-ABC-123-01-2 NOTE-ABC-123-002-2 NOTE_ABC_123_01_002")
@@ -140,7 +130,7 @@ class ExtractionTests(unittest.TestCase):
                 self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8")), [
                     {"doc_no": "123", "rev": "002", "sheet": "01"},
                 ])
-                self.assertTrue((output / "metadata.json").is_file())
+                self.assertFalse((output / "metadata.json").exists())
             finally:
                 os.chdir(original)
 

@@ -3,7 +3,6 @@ import base64
 import json
 import re
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
@@ -77,34 +76,6 @@ def documents_from_matches(matches):
     return documents
 
 
-def create_metadata(key, matches):
-    documents = []
-    seen = set()
-    for match, number, revision in matches:
-        if match.group("type").upper() == "WPRR":
-            text = match.string
-            start = text.rfind("\n", 0, match.start()) + 1
-            end = text.find("\n", match.end())
-            line = text[start:end if end != -1 else len(text)].upper()
-            purposes = [purpose for purpose in ("VR", "CR") if purpose in line]
-        else:
-            purposes = ["Target"]
-        for purpose in purposes:
-            name = match.group(0)
-            identity = (name, purpose)
-            if identity not in seen:
-                seen.add(identity)
-                documents.append({
-                    "doc_no": number,
-                    "rev": revision,
-                    "purpose": purpose,
-                    "full_document_name": name,
-                })
-    now = datetime.now(timezone.utc)
-    timestamp = now.strftime("%Y%m%d%H%M%S") + f"{now.microsecond // 1000:03d}"
-    return {"review_id": re.sub(r"[^A-Za-z0-9]", "", key) + timestamp, "documents": documents}
-
-
 def fetch_description(key, credentials_file=None):
     if credentials_file is None:
         credentials_file = DEFAULT_CREDENTIALS
@@ -150,14 +121,12 @@ def extract_issue(key, output, credentials_file=None):
         raise ExtractorError("The Jira key must have the form PROJECT-123.")
     matches = document_matches(fetch_description(key, credentials_file))
     documents = documents_from_matches(matches)
-    metadata = create_metadata(key, matches)
     output = Path(output)
     try:
         output.mkdir(parents=True, exist_ok=True)
         (output / "document.json").write_text(json.dumps(documents, indent=2) + "\n", encoding="utf-8")
-        (output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     except OSError as exc:
-        raise ExtractorError("Cannot create the ticket folder or write document.json and metadata.json.") from exc
+        raise ExtractorError("Cannot create the ticket folder or write document.json.") from exc
     return documents
 
 
