@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -114,6 +115,7 @@ class ExtractionTests(unittest.TestCase):
             for arguments in (
                 [str(credentials), "--output", str(output)],
                 ["--output", str(output), str(credentials)],
+                ["-o", str(output), str(credentials)],
             ):
                 with self.subTest(arguments=arguments), \
                         patch.object(extractor.sys, "argv", ["jira_tc_extractor.py", "TEST-123", *arguments]), \
@@ -125,6 +127,22 @@ class ExtractionTests(unittest.TestCase):
                     self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8")), [
                         {"doc_no": "123", "rev": "002", "sheet": "01"},
                     ])
+
+    def test_cli_defaults_to_issue_key_directory_in_current_working_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            original = Path.cwd()
+            try:
+                os.chdir(directory)
+                with patch.object(extractor.sys, "argv", ["jira_tc_extractor.py", "test-123"]), \
+                        patch.object(extractor, "fetch_description", return_value="NOTE-ABC-123-01-2"):
+                    self.assertEqual(extractor.main(), 0)
+                output = Path(directory) / "TEST-123"
+                self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8")), [
+                    {"doc_no": "123", "rev": "002", "sheet": "01"},
+                ])
+                self.assertTrue((output / "metadata.json").is_file())
+            finally:
+                os.chdir(original)
 
     def test_http_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:

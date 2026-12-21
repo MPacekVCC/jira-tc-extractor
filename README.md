@@ -4,7 +4,15 @@ Extract document data from a Jira Cloud issue description. Python 3 is required;
 the extractor uses only the standard library.
 
 ```powershell
-python .\jira_tc_extractor.py PROJECT-123 --output "C:\output\PROJECT-123"
+python .\jira_tc_extractor.py PROJECT-123
+```
+
+By default, the extractor creates a folder named after the uppercase Jira key
+in the current working directory. Use `-o` or `--output` to select a different
+output folder:
+
+```powershell
+python .\jira_tc_extractor.py PROJECT-123 -o "C:\output\PROJECT-123"
 ```
 
 Copy `credentials.example.json` to `private.jira.json` beside the

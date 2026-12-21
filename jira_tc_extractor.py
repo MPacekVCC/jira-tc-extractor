@@ -166,9 +166,11 @@ def main():
     parser.add_argument("key", help="Jira issue key, for example PROJECT-123")
     parser.add_argument("credentials", nargs="?", type=Path,
                         help="Jira credentials JSON file (default: private.jira.json beside the extractor)")
-    parser.add_argument("--output", type=Path, required=True, help="Directory for generated JSON files")
+    parser.add_argument("-o", "--output", type=Path,
+                        help="Directory for generated JSON files (default: Jira key in the current directory)")
     args = parser.parse_intermixed_args()
-    documents = extract_issue(args.key, args.output, args.credentials)
+    output = args.output if args.output is not None else Path(args.key.upper())
+    documents = extract_issue(args.key, output, args.credentials)
     print(f"Found {len(documents)} unique document(s).")
     return 0
 
