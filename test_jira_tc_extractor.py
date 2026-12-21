@@ -25,6 +25,9 @@ class ExtractionTests(unittest.TestCase):
             {"type": "paragraph", "content": [
                 {"type": "text", "text": "NOTE-TESC-34409523-01-009"},
             ]},
+            {"type": "paragraph", "content": [
+                {"type": "text", "text": "vr NOTE_WPRR_34214674_01_7"},
+            ]},
         ]}
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "ticket"
@@ -40,7 +43,19 @@ class ExtractionTests(unittest.TestCase):
                 metadata_file.write_text("existing", encoding="utf-8")
                 extractor.extract_issue("test-123", output, "credentials.json")
                 self.assertEqual(metadata_file.read_text(encoding="utf-8"), "existing")
-            self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8")), documents)
+            self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8")), {
+                "documents": documents,
+                "metadata_documents": [
+                    {"doc_no": "34409523", "rev": "009", "purpose": "Target",
+                     "full_document_name": "NOTE-TESC-34409523-01-9"},
+                    {"doc_no": "34214674", "rev": "007", "purpose": "VR",
+                     "full_document_name": "NOTE_WPRR_34214674_01_7"},
+                    {"doc_no": "34214674", "rev": "007", "purpose": "CR",
+                     "full_document_name": "NOTE_WPRR_34214674_01_7"},
+                    {"doc_no": "34409523", "rev": "009", "purpose": "Target",
+                     "full_document_name": "NOTE-TESC-34409523-01-009"},
+                ],
+            })
 
     def test_distinct_sheets_and_invalid_descriptions(self):
         matches = extractor.document_matches("NOTE-ABC-123-01-2 NOTE-ABC-123-002-2 NOTE_ABC_123_01_002")
@@ -114,7 +129,7 @@ class ExtractionTests(unittest.TestCase):
                         b'{"fields":{"description":"NOTE-ABC-123-01-2"}}'
                     )
                     self.assertEqual(extractor.main(), 0)
-                    self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8")), [
+                    self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8"))["documents"], [
                         {"doc_no": "123", "rev": "002", "sheet": "01"},
                     ])
 
@@ -127,7 +142,7 @@ class ExtractionTests(unittest.TestCase):
                         patch.object(extractor, "fetch_description", return_value="NOTE-ABC-123-01-2"):
                     self.assertEqual(extractor.main(), 0)
                 output = Path(directory) / "TEST-123"
-                self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8")), [
+                self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8"))["documents"], [
                     {"doc_no": "123", "rev": "002", "sheet": "01"},
                 ])
                 self.assertFalse((output / "metadata.json").exists())

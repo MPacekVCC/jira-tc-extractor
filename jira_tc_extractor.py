@@ -76,6 +76,32 @@ def documents_from_matches(matches):
     return documents
 
 
+def metadata_documents_from_matches(matches):
+    documents = []
+    seen = set()
+    for match, number, revision in matches:
+        if match.group("type").upper() == "WPRR":
+            text = match.string
+            start = text.rfind("\n", 0, match.start()) + 1
+            end = text.find("\n", match.end())
+            line = text[start:end if end != -1 else len(text)].upper()
+            purposes = [purpose for purpose in ("VR", "CR") if purpose in line]
+        else:
+            purposes = ["Target"]
+        for purpose in purposes:
+            name = match.group(0)
+            identity = (name, purpose)
+            if identity not in seen:
+                seen.add(identity)
+                documents.append({
+                    "doc_no": number,
+                    "rev": revision,
+                    "purpose": purpose,
+                    "full_document_name": name,
+                })
+    return documents
+
+
 def fetch_description(key, credentials_file=None):
     if credentials_file is None:
         credentials_file = DEFAULT_CREDENTIALS
@@ -121,10 +147,14 @@ def extract_issue(key, output, credentials_file=None):
         raise ExtractorError("The Jira key must have the form PROJECT-123.")
     matches = document_matches(fetch_description(key, credentials_file))
     documents = documents_from_matches(matches)
+    result = {
+        "documents": documents,
+        "metadata_documents": metadata_documents_from_matches(matches),
+    }
     output = Path(output)
     try:
         output.mkdir(parents=True, exist_ok=True)
-        (output / "document.json").write_text(json.dumps(documents, indent=2) + "\n", encoding="utf-8")
+        (output / "document.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     except OSError as exc:
         raise ExtractorError("Cannot create the ticket folder or write document.json.") from exc
     return documents
