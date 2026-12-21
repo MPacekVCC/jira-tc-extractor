@@ -1,0 +1,104 @@
+import io
+import json
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+import jira_tc_extractor as extractor
+
+
+class ExtractionTests(unittest.TestCase):
+    def test_description_and_generated_json_preserve_documents_and_purposes(self):
+        description = {"type": "doc", "content": [
+            {"type": "paragraph", "content": [
+                {"type": "text", "text": "NOTE-TESC-3440"},
+                {"type": "text", "text": "9523-01-9_extra.pdf"},
+            ]},
+            {"type": "paragraph", "content": [
+                {"type": "text", "text": "VR CR NOTE_WPRR_34214674_01_7"},
+                {"type": "hardBreak"},
+                {"type": "text", "text": "NOTE-WPRR-34214677-01-1"},
+            ]},
+            {"type": "paragraph", "content": [
+                {"type": "text", "text": "NOTE-TESC-34409523-01-009"},
+            ]},
+        ]}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "ticket"
+            with patch.object(extractor, "fetch_description", return_value=description), \
+                    patch.object(extractor, "datetime") as clock:
+                clock.now.return_value = datetime(2026, 12, 16, 10, 15, 30, 123987, tzinfo=timezone.utc)
+                documents = extractor.extract_issue("test-123", "credentials.json", output)
+            self.assertEqual(documents, [
+                {"doc_no": "34409523", "rev": "009", "sheet": "01"},
+                {"doc_no": "34214674", "rev": "007", "sheet": "01"},
+                {"doc_no": "34214677", "rev": "001", "sheet": "01"},
+            ])
+            self.assertEqual(json.loads((output / "document.json").read_text(encoding="utf-8")), documents)
+            metadata = json.loads((output / "metadata.json").read_text(encoding="utf-8"))
+            self.assertEqual(metadata["review_id"], "TEST12320261216101530123")
+            self.assertEqual(metadata["documents"], [
+                {"doc_no": "34409523", "rev": "009", "purpose": "Target",
+                 "full_document_name": "NOTE-TESC-34409523-01-9"},
+                {"doc_no": "34214674", "rev": "007", "purpose": "VR",
+                 "full_document_name": "NOTE_WPRR_34214674_01_7"},
+                {"doc_no": "34214674", "rev": "007", "purpose": "CR",
+                 "full_document_name": "NOTE_WPRR_34214674_01_7"},
+                {"doc_no": "34409523", "rev": "009", "purpose": "Target",
+                 "full_document_name": "NOTE-TESC-34409523-01-009"},
+            ])
+
+    def test_distinct_sheets_and_invalid_descriptions(self):
+        matches = extractor.document_matches("NOTE-ABC-123-01-2 NOTE-ABC-123-002-2 NOTE_ABC_123_01_002")
+        self.assertEqual(extractor.documents_from_matches(matches), [
+            {"doc_no": "123", "rev": "002", "sheet": "01"},
+            {"doc_no": "123", "rev": "002", "sheet": "002"},
+        ])
+        for value in ("nothing here", "NOTE-SACA-123456789-01-2", "NOTE-SACA-12345678-01-1234",
+                      {"type": "doc", "content": "invalid"}):
+            with self.subTest(value=value), self.assertRaises(extractor.ExtractorError):
+                extractor.document_matches(value)
+
+    def test_fetch_description_uses_jira_issue_endpoint_and_rejects_bad_url(self):
+        with tempfile.TemporaryDirectory() as directory:
+            credentials = Path(directory) / "credentials.json"
+            credentials.write_text(json.dumps({
+                "jira_url": "https://example.invalid", "email": "user", "api_key": "token",
+            }), encoding="utf-8")
+            response = io.BytesIO(b'{"fields":{"description":"example"}}')
+            with patch.object(extractor, "build_opener") as opener:
+                opener.return_value.open.return_value = response
+                self.assertEqual(extractor.fetch_description("TEST-123", credentials), "example")
+                request = opener.return_value.open.call_args.args[0]
+                self.assertEqual(request.full_url, "https://example.invalid/rest/api/3/issue/TEST-123?fields=description")
+                self.assertEqual(request.get_header("Authorization"), "Basic dXNlcjp0b2tlbg==")
+                self.assertEqual(opener.return_value.open.call_args.kwargs["timeout"], 60)
+            credentials.write_text(json.dumps({
+                "jira_url": "http://example.invalid", "email": "user", "api_key": "token",
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(extractor.ExtractorError, "HTTPS"):
+                extractor.fetch_description("TEST-123", credentials)
+
+    def test_http_failure_is_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            credentials = Path(directory) / "credentials.json"
+            credentials.write_text(json.dumps({
+                "jira_url": "https://example.invalid", "email": "user", "api_key": "token",
+            }), encoding="utf-8")
+            with patch.object(extractor, "build_opener") as opener:
+                opener.return_value.open.side_effect = HTTPError("https://example.invalid", 403, "Forbidden", {}, None)
+                with self.assertRaisesRegex(extractor.ExtractorError, "HTTP 403"):
+                    extractor.fetch_description("TEST-123", credentials)
+
+    def test_invalid_key_does_not_contact_jira(self):
+        with patch.object(extractor, "fetch_description") as fetch:
+            with self.assertRaisesRegex(extractor.ExtractorError, "Jira key"):
+                extractor.extract_issue("../bad", "credentials.json", ".")
+            fetch.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
