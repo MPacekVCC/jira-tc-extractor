@@ -1,0 +1,17 @@
+{
+  "review_id": "EARTSWDP723620261221123654726",
+  "documents": [
+    {
+      "doc_no": "34477725",
+      "rev": "002",
+      "purpose": "Target",
+      "full_document_name": "NOTE-SACA-34477725-01-2"
+    },
+    {
+      "doc_no": "34488528",
+      "rev": "001",
+      "purpose": "VR",
+      "full_document_name": "NOTE-WPRR-34488528-01-1"
+    }
+  ]
+}
